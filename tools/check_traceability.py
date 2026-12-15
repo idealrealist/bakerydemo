@@ -28,6 +28,7 @@ MAP = ROOT / "docs" / "feature-map.json"
 MD = ROOT / "docs" / "FEATURE_MAP.md"
 CHECKLIST = ROOT / "docs" / "FEATURE_CHECKLIST.md"
 FROZEN = ROOT / "docs" / "frozen-checks.lock.json"
+FREEZE_EXCLUDE = {"tests/support/compat.py"}  # 잠그지 않는 파일(사람 승인 사항)
 
 FEATURE_RE = re.compile(r"^F-([A-Z]+)-(\d{3})$")
 TEST_RE = re.compile(r"^T-([A-Z]+)-(\d{3})-([A-Z]+)-(\d{3})$")
@@ -271,7 +272,7 @@ def render_md(m: dict) -> str:
     L += ["", "## 6. 삭제된 ID (재사용 금지)", ""]
     L += [f"- {i}" for i in m.get("retired_ids", [])] or ["- (없음)"]
     L += ["", "## 7. Frozen Checks (검증 방화벽)", "",
-          "- 기준점 커밋(`baseline-tests` 태그) 때 사람 승인 후 `--freeze`를 실행하면 `docs/frozen-checks.lock.json`에 `tests/**/*.py`·`tests/fixtures/**`의 해시와 테스트 ID 목록이 잠긴다.",
+          "- 기준점 커밋(`baseline-tests` 태그) 때 사람 승인 후 `--freeze`를 실행하면 `docs/frozen-checks.lock.json`에 `tests/**/*.py`(`tests/support/compat.py` 제외)·`tests/fixtures/**`의 해시와 테스트 ID 목록이 잠긴다.",
           "- 이후 잠긴 파일이 바뀌거나 테스트 ID가 사라지면 검증이 실패한다 → 기대값(Assertion) 임의 수정을 기계적으로 막는다.",
           "- 잠금을 풀거나 다시 만드는 것은 사람 승인 사항이다. 새 테스트 **추가**는 잠금에 걸리지 않는다(새 파일).", ""]
     return "\n".join(L)
@@ -282,7 +283,9 @@ def sha256(p: Path) -> str:
 
 
 def freeze(m: dict) -> None:
-    files = sorted(p for p in (ROOT / "tests").rglob("*") if p.is_file() and (p.suffix == ".py" or "fixtures" in p.parts))
+    # 버전별 import를 모으는 compat.py는 Phase 2 hop마다 수정이 허용되므로 잠금에서 뺀다(2026-12-15 사용자 승인, (a)안).
+    files = sorted(p for p in (ROOT / "tests").rglob("*") if p.is_file() and (p.suffix == ".py" or "fixtures" in p.parts)
+                   and p.relative_to(ROOT).as_posix() not in FREEZE_EXCLUDE)
     lock = {"files": {p.relative_to(ROOT).as_posix(): sha256(p) for p in files},
             "test_ids": sorted(t for t, v in m["tests"].items() if v.get("status") == "implemented")}
     FROZEN.write_text(json.dumps(lock, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")

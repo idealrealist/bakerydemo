@@ -1,7 +1,7 @@
 # 현대화 수정 워크플로우 ROADMAP
 - 작성일: 2026-12-15
 - 관련 ID: F-HOME-001 ~ F-SITE-002 전체 59개 (`docs/feature-map.json`)
-- 상태: 초안 (사람 승인 전 — 결정 필요 D-R1~D-R6, §5)
+- 상태: 확정 (D-R1~D-R6 2026-12-15 승인 · D-R3 전제 정정 필요 — §5 주석)
 
 > 이 문서는 9단계(단계적 수정-리뷰)의 **작업 범위 원본**입니다. `code-review` 스킬의 R1(범위·스펙 준수)은 이 문서의 Phase별 「변경 범위」를 기준으로 판정합니다. 규칙(기대값 수정 금지, 매핑 동기화, 커밋 권한 등)은 CLAUDE.md §4·§6에 있으며 여기 다시 적지 않습니다.
 
@@ -91,7 +91,7 @@ Phase 4  전체 회귀 · 실데이터 이관 리허설 · 전후 비교 · 최�
 | ① 목적·선행 조건 | 레거시 동작을 테스트로 고정. 선행: `harness-ready` 태그(`5da9b53`) |
 | ② 범위 | `tests/**`, `pytest.ini`, `docs/feature-map.json`(status를 implemented로) — 앱 코드 무변경 |
 | ③ 보존 기능 | 기능 59개 전부(★ 18개 우선) |
-| ④ ID·명령 | 테스트 ID 60개(`docs/FEATURE_MAP.md` §5). `PY310 -m pytest` → `PY310 CT` (경고에서 「미구현」 0개 목표) |
+| ④ ID·명령 | 테스트 ID 125개(계획 60개 + 파라미터 행마다 ID 분리로 65개 추가, `docs/FEATURE_MAP.md` §5). `PY310 -m pytest` → `PY310 CT` (경고에서 「미구현」 0개 목표) |
 | ⑤ 방법 | `docs/TEST_STANDARDS.md` 그대로. 픽스처 적재 흐름(§2.2), 자체 Factory, Case 구조, `compat.py`. API 키 구조 스냅샷을 `tests/fixtures/`에 저장 |
 | ⑥ 실패 규칙 | 레거시에서 실패하는 회귀 테스트는 테스트·앱 둘 다 고치지 않고 사람에게 묻기(B-1·B-2만 xfail strict) |
 | ⑦ 완료·게이트 | 전체 통과 → **DB 백업**(`..\.tools\state\bakerydemodb.bak-baseline`) → 사람 승인 후 `PY310 CT --freeze` → 커밋 → `baseline-tests` 태그. 게이트: `code-review`(단계 `0 baseline`, REF `harness-ready`) |
@@ -217,7 +217,7 @@ hop 조합 계획 (호환 범위는 공식 표로 Phase 1에서 확정):
 
 ---
 
-## 5. 결정 필요 사항 (승인 전에는 해당 Phase를 시작하지 않음)
+## 5. 결정 사항 (2026-12-15 사용자가 권장안 일괄 승인)
 
 | No | 결정 | 권장 | 영향 Phase |
 |---|---|---|---|
@@ -227,3 +227,6 @@ hop 조합 계획 (호환 범위는 공식 표로 Phase 1에서 확정):
 | D-R4 | `production.txt`(Elasticsearch 5·boto3 1.9 등 운영 배포용)도 이번 범위에 넣을지 | 범위에 넣되 **사용 중인 것만 유지**하고, 쓰지 않는 운영 패키지(elasticsearch 5 등)는 제거 후보로 보고 | 1 |
 | D-R5 | 프런트엔드: JS만 대체(BS3 CSS 유지) vs Bootstrap 5 전면 이관 | JS만 대체 — 화면 차이 최소 | 3 |
 | D-R6 | Phase 2를 LTS hop 4개로 나눌지, 최종 버전으로 한 번에 갈지 | LTS hop — 공식 업그레이드 문서의 단계 원칙, 각 hop에서 전체 회귀로 원인 구간을 좁힘 | 2 |
+
+- 승인 결과: D-R1~D-R6 모두 위 「권장」 열대로 확정.
+- **D-R3 전제 정정(2026-12-15, Phase 0 중 발견)**: `wagtailfontawesome`은 관리자 전용이 아니다. 공개 페이지의 `templates/includes/head.html`이 `{% load wagtailfontawesome %}{% fontawesome_css %}`로 Font Awesome CSS를 불러오고, 푸터(`includes/footer.html`의 `fa-github` 등)와 브레드크럼(`tags/breadcrumbs.html`의 `fa-home`) 아이콘이 이를 쓴다. 따라서 "제거"는 화면 아이콘을 깨뜨린다 → Phase 2에서 **같은 아이콘 CSS를 정적 파일로 대체한 뒤 제거**하는 방식으로 다시 승인이 필요하다.

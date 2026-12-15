@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "id": "int",
+      "meta": {
+        "detail_url": "str",
+        "first_published_at": "str",
+        "html_url": "str",
+        "locale": "str",
+        "slug": "str",
+        "type": "str"
+      },
+      "title": "str"
+    }
+  ],
+  "meta": {
+    "total_count": "int"
+  }
+}

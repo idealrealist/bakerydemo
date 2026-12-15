@@ -1,0 +1,25 @@
+{
+  "id": "int",
+  "meta": {
+    "alias_of": "NoneType",
+    "detail_url": "str",
+    "first_published_at": "str",
+    "html_url": "str",
+    "locale": "str",
+    "parent": {
+      "id": "int",
+      "meta": {
+        "detail_url": "str",
+        "html_url": "str",
+        "type": "str"
+      },
+      "title": "str"
+    },
+    "search_description": "str",
+    "seo_title": "str",
+    "show_in_menus": "bool",
+    "slug": "str",
+    "type": "str"
+  },
+  "title": "str"
+}
