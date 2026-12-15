@@ -89,8 +89,8 @@
 | F-SEARCH-005 | 검색어 속 HTML은 이스케이프된다 | `q=<script>x</script>` → 200, 응답에 그대로의 `<script>x` 없음 | [관측] 보안 회귀 기준 |
 | F-SEARCH-006 | 긴 검색어도 처리한다 | `q='a'*300` → 200 | [관측] 경계값 |
 | F-SEARCH-007 | 검색할 때마다 검색 기록(Query)이 쌓인다 | `q=bread` 1회 → `wagtailsearch_query` 행이 1개 늘거나 hits가 +1 | [관측] (부작용으로 실 DB에 기록됨). [코드] `views.py:38-41`. Wagtail 5 이후 `contrib.search_promotions`로 옮겨져 유지 여부를 결정해야 함 |
-| F-SEARCH-008 | 공백만 있는 검색어 | `q=%20` → **현재 500 AttributeError** | 「기존 버그 의심」 B-1 |
-| F-SEARCH-009 | 검색 특수문자 | `q=%22` → **현재 500 OperationalError**. `(`, `*`, `AND`는 「동작 미확인」 | 「기존 버그 의심」 B-2 |
+| F-SEARCH-008 | 공백만 있는 검색어도 오류 없이 처리한다 | `q=%20` → 기대 200(빈 결과 안내). **레거시 현재값 500 AttributeError** → xfail(strict) | 「기존 버그」 B-1, D-5 B안 |
+| F-SEARCH-009 | 검색 특수문자도 오류 없이 처리한다 | `q=%22` → 기대 200. **레거시 현재값 500 OperationalError** → xfail(strict). `(`, `*`, `AND`는 「동작 미확인」 | 「기존 버그」 B-2, D-5 B안 |
 
 ### CONTACT — 문의 폼
 
@@ -150,8 +150,8 @@
 
 | No | 지점 | 현재 동작 | 결정이 필요한 것 |
 |---|---|---|---|
-| B-1 | `search/views.py:16` 공백 검색어 | 500 AttributeError [관측] | 회귀 기대값을 "현재 500 유지"와 "200 빈 결과(버그 수정)" 중 무엇으로 할지 |
-| B-2 | 검색어 `"`(sqlite FTS) | 500 OperationalError [관측] | 위와 같음. 업그레이드 후 백엔드 쿼리 파서가 바뀌어 결과가 달라질 가능성이 큼 |
+| B-1 | `search/views.py:16` 공백 검색어 | 500 AttributeError [관측] | 결정됨(D-5 B안): 기대값 200, 기준점에서 xfail(strict) |
+| B-2 | 검색어 `"`(sqlite FTS) | 500 OperationalError [관측] | 결정됨(D-5 B안): 기대값 200, 기준점에서 xfail(strict) |
 | B-3 | `\|safe` 출력: `search_results.html:29`, `form_page.html:45`, `home_page.html:34` | 편집자 입력 HTML을 그대로 출력 [코드] | 편집자 권한이 필요하므로 범위 밖으로 둘지 |
 | B-4 | `/blog/tags/pineapple/`(글 0건 태그) | 200, h1이 빈 값으로 관측됨. 코드상으로는 302가 예상됨 | 실제 동작을 테스트 DB에서 재확인한 뒤 기대값 확정 |
 | B-5 | `blog/models.py:189` 메시지에 태그 문자열을 그대로 삽입 | 이스케이프 여부 「동작 미확인」 | 보안 케이스 추가 여부 |

@@ -25,6 +25,7 @@
   - 실행: `.\.venv\Scripts\python.exe manage.py runserver`
   - 점검: `.\.venv\Scripts\python.exe manage.py check`
   - 테스트: `.\.venv\Scripts\python.exe -m pytest`
+  - 테스트 도구(2026-12-15 설치): pytest 9.2.0 · pytest-django 4.14.0 · PyYAML 6.0.5 · time-machine 3.5.1 · pytest-playwright 0.10.0(playwright 1.66.0, Chromium은 `%LOCALAPPDATA%\ms-playwright`). 세부 기준은 `docs/TEST_STANDARDS.md`
 - 패키지 조회·설치는 `pip`가 아닌 uv로 한다.
   - `..\.tools\bootstrap\Scripts\uv.exe pip list --python .\.venv\Scripts\python.exe`
   - `..\.tools\bootstrap\Scripts\uv.exe pip install --python .\.venv\Scripts\python.exe <pkg>`
@@ -123,6 +124,7 @@ tests/
 ├─ factories/                    # 테스트 데이터 Factory
 ├─ fixtures/                     # 기준 스냅샷 (API JSON 구조 등)
 ├─ helpers/                      # 공통 검증 함수 (HTML 선택자, JSON 구조 비교)
+├─ support/                      # compat.py(버전별 Wagtail import를 모으는 유일한 곳) · cases.py(Case 데이터 구조)
 └─ {home,bread,location,blog,gallery,search,contact,api,nav}/test_*.py
 tools/check_traceability.py      # ID·매핑 자동 검증
 pytest.ini                       # DJANGO_SETTINGS_MODULE=bakerydemo.settings.dev, 마커 등록
