@@ -1,6 +1,6 @@
 # 기능 명세 체크리스트 (안전한 이관을 위한 기능 중심 테스트 설계)
 - 작성일: 2026-12-15
-- 관련 ID: F-HOME-001 ~ F-NAV-008 (총 50개)
+- 관련 ID: F-HOME-001 ~ F-SITE-002 (총 59개, 도메인 10개)
 - 상태: 초안 (사람 검토 전 — ID는 승인 후 확정)
 
 ## 0. 읽는 법
@@ -50,6 +50,7 @@
 | F-BREAD-002 | 빵 목록은 12개씩 페이지를 나눈다 | 기준 11개 → 다음 페이지 링크 없음. factory로 13개 → `?page=2`에 1개. `?page=abc`/`999` 처리는 「동작 미확인」 | [코드] `breads/models.py:197` Paginator 12 |
 | ★ F-BREAD-003 | 빵 상세에 이름·원산지·종류·재료·이미지가 보인다 | 케이스 11개(slug): `anadama-bread`→h1 "Anadama" … `black-bread`→"Black bread" → 모두 200 | [관측] 11개 모두 200. [코드] `breads/models.py:104-123` |
 | F-BREAD-004 | 없는 빵 주소는 404 | GET `/breads/nope/` → 404 | [관측] |
+| F-BREAD-005 | 미발행 빵은 목록·상세에 보이지 않는다 | factory draft 빵(`test-bread-draft`) → 익명 GET 상세 404, `/breads/` 링크 수 11 그대로 | 「동작 미확인」 — 기준 DB에 draft 없음. 미발행 숨김(구 미정 #6) 분할 |
 
 ### LOCATION — 매장
 
@@ -60,6 +61,7 @@
 | ★ F-LOCATION-003 | 영업시간 표가 요일별로 보인다 | GET 상세 → "MON : 8 a.m. - 6 p.m.", "TUES : 8 a.m. - 8 p.m." 등 7행 | [관측] `locations/models.py:19, :180`. 시간 형식은 Django 버전에 따라 바뀔 수 있는 출력 |
 | F-LOCATION-004 | 현재 시각 기준 영업 중/휴무가 표시된다 | 시각 고정: 월 10:00 → open, 월 05:00 → closed (경계: 07:59/08:00, 17:59/18:00) | [관측] "closed" 표시. [코드] `:185` is_open. 시각에 따라 달라지므로 시간 고정이 필요(테스트 방법은 사람 결정) |
 | F-LOCATION-005 | 없는 매장 주소는 404 | GET `/locations/nope/` → 404 | [관측] |
+| F-LOCATION-006 | 미발행 매장은 목록·상세에 보이지 않는다 | factory draft 매장 → 익명 상세 404, `/locations/` 링크 수 6 그대로 | 「동작 미확인」. 구 미정 #6 분할 |
 
 ### BLOG — 블로그
 
@@ -71,6 +73,7 @@
 | F-BLOG-004 | 태그가 없거나 글이 없는 태그는 메시지와 함께 목록으로 보낸다 | 케이스: `/blog/tags/`, `/blog/tags/zzz-none/`, `/blog/tags/pineapple/`(글 0건) → 302 `/blog/`, 메시지 "There are no blog posts tagged with …" | [관측] `/blog/tags/`·`zzz-none` 302. pineapple은 200으로 관측됨(아래 버그 의심 B-4) |
 | F-BLOG-005 | 태그에 허용하지 않는 문자가 들어가면 404 | GET `/blog/tags/<b>/` → 404 | [코드] `:182` 정규식 `[\w-]+` |
 | ★ F-BLOG-006 | 블로그 상세에 제목·작성자·태그가 보인다 | 케이스 6개(slug): `wild-yeast`→h1 "Tracking Wild Yeast", 작성자 Roberta Johnson … | [관측]. [코드] `blog/models.py:95` authors, page→people 매핑 8건 |
+| F-BLOG-007 | 미발행 블로그 글은 목록·태그 목록·상세에 보이지 않는다 | factory draft 글(tag yeast) → 상세 404, `/blog/` 6개, `/blog/tags/yeast/` 3건 그대로 | 「동작 미확인」. 구 미정 #6 분할 |
 
 ### GALLERY — 갤러리
 
@@ -91,6 +94,7 @@
 | F-SEARCH-007 | 검색할 때마다 검색 기록(Query)이 쌓인다 | `q=bread` 1회 → `wagtailsearch_query` 행이 1개 늘거나 hits가 +1 | [관측] (부작용으로 실 DB에 기록됨). [코드] `views.py:38-41`. Wagtail 5 이후 `contrib.search_promotions`로 옮겨져 유지 여부를 결정해야 함 |
 | F-SEARCH-008 | 공백만 있는 검색어도 오류 없이 처리한다 | `q=%20` → 기대 200(빈 결과 안내). **레거시 현재값 500 AttributeError** → xfail(strict) | 「기존 버그」 B-1, D-5 B안 |
 | F-SEARCH-009 | 검색 특수문자도 오류 없이 처리한다 | `q=%22` → 기대 200. **레거시 현재값 500 OperationalError** → xfail(strict). `(`, `*`, `AND`는 「동작 미확인」 | 「기존 버그」 B-2, D-5 B안 |
+| F-SEARCH-010 | 미발행 페이지는 검색 결과에 나오지 않는다 | factory draft 빵 제목 "Zzdraft" → `q=Zzdraft` 결과 없음 | 「동작 미확인」. 구 미정 #6 분할 |
 
 ### CONTACT — 문의 폼
 
@@ -116,6 +120,7 @@
 | F-API-007 | 문서 목록은 비어 있다 | GET `/api/v2/documents/` → `{"meta":{"total_count":0},"items":[]}` | [관측] |
 | F-API-008 | html_path로 페이지를 찾는다 | GET `/api/v2/pages/find/?html_path=/blog/` → 302 `…/api/v2/pages/61/` | [관측] |
 | F-API-009 | 미발행 페이지는 API에 나오지 않는다 | factory로 draft 페이지 1개 → total_count 30 그대로 | 「동작 미확인」. 현재 DB에 draft 없음 |
+| F-API-010 | sitemap.xml이 공개 페이지 주소를 제공한다 | GET `/sitemap.xml` → 200, `application/xml`, `<loc>` 30개(각각 `<lastmod>` 포함). factory draft 추가 시에도 30개 | [관측] 200·30개. 검색엔진이 읽는 외부 연동이라 API에 편입(구 미정 #2) |
 
 ### NAV — 내비게이션·공통 레이아웃
 
@@ -129,22 +134,32 @@
 | F-NAV-006 | 푸터에 문구와 외부 링크가 나온다 | 아무 페이지 → "Copyright The Wagtail Bakery, 2019. All rights reserved.", GitHub/Twitter/wagtail.org 링크 | [관측] FooterText 스니펫 |
 | F-NAV-007 | 페이지 제목과 meta description이 나온다 | `/` → `<title>`에 "Wagtail demo bakery", `<meta name="description">`에 search_description | [관측] `includes/head.html:23` |
 | F-NAV-008 | 익명 사용자에게는 편집 바(userbar)가 보이지 않는다 | 익명 GET `/` → userbar 없음. staff 로그인 → userbar 있음 | [코드] `base.html:8`. 권한별 케이스 |
+| F-NAV-009 | 메뉴의 About 페이지가 열린다 | GET `/about/` → 200, h1 "About". 홈 hero CTA 링크 대상 | [관측]. 메뉴로 들어가는 화면이라 NAV에 편입(구 미정 #1) |
+| F-NAV-010 | 미발행 페이지는 상단 메뉴에 나오지 않는다 | factory draft 페이지(show_in_menus=True, 홈 아래) → 메뉴 항목 6개 그대로 | 「동작 미확인」. 구 미정 #6 분할 |
 
 ---
 
-## 3. 도메인 미정 (승인 필요 — ID 미부여)
+### SITE — 사이트 공통 동작 (2026-12-15 신규 승인 도메인)
 
-승인된 도메인 사전에 맞는 곳이 없어 ID를 붙이지 않았습니다. 새 도메인(예: `PAGE`, `SITE`)을 추가할지, 범위에서 뺄지 결정이 필요합니다.
+| ID | 기능 | 입력 → 기대 결과 | 선정 근거 |
+|---|---|---|---|
+| F-SITE-001 | 없는 주소는 404를 돌려주고 사이트 404 화면을 보여 준다 | GET `/nope-xyz/` → 404. `DEBUG=False` 고정 시 응답에 h1 "Page not found"(사이트 템플릿). DEBUG 확인용 `/test404/` → 200, h1 "Page not found" | [관측] DEBUG에서는 Django 기술 페이지가 나오므로 테스트는 `settings.DEBUG=False`로 고정. 구 미정 #3 |
+| F-SITE-002 | 서버 오류 시 사이트 500 화면을 보여 준다 | DEBUG 확인용 `/test500/` → 200, title "Internal server error" | [관측] 680바이트, base.html 비상속으로 보임. 구 미정 #4 |
 
-| 후보 기능 | 입력 → 기대 결과 | 근거 |
+---
+
+## 3. 범위 제외 · 다른 단계로 이관 (구 「도메인 미정」 처리 결과)
+
+2026-12-15 사용자 결정(권장 조합)에 따라 처리했습니다.
+
+| 구 미정 # | 후보 | 처리 |
 |---|---|---|
-| About(StandardPage) 화면 | GET `/about/` → 200, h1 "About" | [관측] |
-| sitemap | GET `/sitemap.xml` → 200, application/xml, `<loc>` 30개 | [관측] |
-| 404 화면 | 없는 URL → 404. DEBUG에서는 Django 기술 페이지가 나오고, 커스텀 템플릿은 `/test404/`에서만 보임 | [관측] |
-| 500 화면 | `/test500/` → 200, title "Internal server error" | [관측] DEBUG 전용 라우트 |
-| favicon | `/favicon.ico` → 302 `/static/img/bread-favicon.ico` | [관측] DEBUG 전용 |
-| 미발행·비공개 페이지 숨김(전 도메인 공통) | factory draft → 익명 404, 목록·메뉴·검색·sitemap에서 빠짐 | 「동작 미확인」 |
-| 설정 보안(SECRET_KEY·GOOGLE_MAP_API_KEY 하드코딩, DEBUG, ALLOWED_HOSTS='*') | `check --deploy` 경고 | [코드] `settings/base.py`, `dev.py`. 기능 테스트가 아니라 리뷰 항목으로 보는 것을 권장 |
+| 1 | About 화면 | F-NAV-009로 편입 |
+| 2 | sitemap | F-API-010으로 편입 |
+| 3 · 4 | 404 · 500 화면 | 새 도메인 `SITE` 승인 → F-SITE-001 · F-SITE-002 |
+| 5 | favicon (`/favicon.ico` → 302 `/static/img/bread-favicon.ico`, DEBUG 전용) | **범위 제외** — 운영에서는 등록되지 않는 개발용 라우트 |
+| 6 | 미발행 페이지 숨김 | 도메인별 분할 → F-BREAD-005, F-LOCATION-006, F-BLOG-007, F-SEARCH-010, F-NAV-010 (+ 기존 F-API-009, F-API-010 케이스) |
+| 7 | 설정 보안(SECRET_KEY·GOOGLE_MAP_API_KEY 하드코딩, DEBUG, ALLOWED_HOSTS='*') | **코드 리뷰 체크리스트로 이관** — 기능 테스트가 아니라 6단계(코드 리뷰)에서 `manage.py check --deploy`와 설정 검토로 확인 |
 
 ## 4. 기존 버그 의심 · 동작 미확인 (기대값 결정 필요)
 
@@ -190,12 +205,13 @@
 | 도메인 | 기능 수 | ★ | 「동작 미확인」 포함 |
 |---|---|---|---|
 | HOME | 2 | 1 | 0 |
-| BREAD | 4 | 2 | 1 (F-BREAD-002 일부) |
-| LOCATION | 5 | 2 | 0 |
-| BLOG | 6 | 3 | 1 (F-BLOG-004 pineapple) |
+| BREAD | 5 | 2 | 2 |
+| LOCATION | 6 | 2 | 1 |
+| BLOG | 7 | 3 | 2 |
 | GALLERY | 1 | 1 | 0 |
-| SEARCH | 9 | 1 | 2 |
+| SEARCH | 10 | 1 | 3 |
 | CONTACT | 6 | 2 | 5 |
-| API | 9 | 4 | 1 |
-| NAV | 8 | 2 | 2 |
-| **합계** | **50** | **18** | **12** |
+| API | 10 | 4 | 1 |
+| NAV | 10 | 2 | 3 |
+| SITE | 2 | 0 | 0 |
+| **합계** | **59** | **18** | **17** |

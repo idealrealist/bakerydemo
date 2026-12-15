@@ -73,7 +73,7 @@
 | 종류 | 경로 | 파일명 규칙 |
 |---|---|---|
 | 작업 보고 | `docs/reports/` | `YYYYMMDD-<주제>.md` |
-| 기능 명세 체크리스트 | `docs/specs/features.md` | (단일 파일, `features.yaml`의 사람용 뷰) |
+| 기능 명세 체크리스트 | `docs/FEATURE_CHECKLIST.md` | (단일 파일, `features.yaml`의 사람용 뷰) |
 | 결정 기록(ADR) | `docs/adr/` | `NNNN-<제목>.md` |
 | 추적성 데이터 | `docs/traceability/` | `features.yaml`, `mapping.yaml` |
 
@@ -114,7 +114,7 @@ bakerydemo/                      # 저장소 루트
 ```
 docs/
 ├─ reports/                      # 작업 보고
-├─ specs/features.md             # 기능 명세 체크리스트
+├─ FEATURE_CHECKLIST.md          # 기능 명세 체크리스트
 ├─ adr/                          # 결정 기록
 └─ traceability/
    ├─ features.yaml              # 기능 ID 원장 (삭제 ID 포함)
@@ -125,7 +125,7 @@ tests/
 ├─ fixtures/                     # 기준 스냅샷 (API JSON 구조 등)
 ├─ helpers/                      # 공통 검증 함수 (HTML 선택자, JSON 구조 비교)
 ├─ support/                      # compat.py(버전별 Wagtail import를 모으는 유일한 곳) · cases.py(Case 데이터 구조)
-└─ {home,bread,location,blog,gallery,search,contact,api,nav}/test_*.py
+└─ {home,bread,location,blog,gallery,search,contact,api,nav,site}/test_*.py
 tools/check_traceability.py      # ID·매핑 자동 검증
 pytest.ini                       # DJANGO_SETTINGS_MODULE=bakerydemo.settings.dev, 마커 등록
 ```
@@ -139,7 +139,7 @@ pytest.ini                       # DJANGO_SETTINGS_MODULE=bakerydemo.settings.de
 - 커밋·태그·푸시는 사용자가 요청할 때만 한다.
 
 ### 4.2 테스트 표준
-1. **ID 기반**: 기능 명세 체크리스트(`docs/specs/features.md`)의 기능 ID마다 테스트를 작성하고 공통 표준을 적용한다. 도구는 pytest + pytest-django.
+1. **ID 기반**: 기능 명세 체크리스트(`docs/FEATURE_CHECKLIST.md`)의 기능 ID마다 테스트를 작성하고 공통 표준을 적용한다. 도구는 pytest + pytest-django.
 2. **Given–When–Then**: 모든 테스트 본문은 `# Given` / `# When` / `# Then` 주석으로 구분한다. 내부 구현(모델 메서드, private 함수)이 아니라 **외부 관측 가능한 동작만** 검증한다: HTTP 상태·리다이렉트, 렌더링된 HTML(선택자·텍스트), API JSON, DB 상태(행 수).
 3. **공통화**: 데이터 생성은 `tests/factories/`·`tests/fixtures/`, 실행 환경은 `tests/conftest.py`, 검증 로직은 `tests/helpers/`에 모아 중복을 없앤다.
 4. **파라미터화**: 같은 기능의 케이스 확장은 `@pytest.mark.parametrize`를 쓰고, `ids=`에 테스트 ID를 넣는다.
@@ -164,7 +164,7 @@ def test_bread_detail_page_renders(client, slug):
    - 기능 ID: `F-{DOMAIN}-{NNN}` — 정규식 `^F-[A-Z]+-\d{3}$`
    - 테스트 ID: `T-{DOMAIN}-{NNN}-{TYPE}-{NNN}` — 정규식 `^T-[A-Z]+-\d{3}-(FUNC|INT|REG|PERF)-\d{3}$` (앞의 `{DOMAIN}-{NNN}`은 대표 대상 기능 ID와 같다)
 2. **승인된 사전**
-   - 도메인: `HOME`, `BREAD`, `LOCATION`, `BLOG`, `GALLERY`, `SEARCH`, `CONTACT`, `API`, `NAV` — 추가는 사용자 승인 후 이 목록에 먼저 반영한다.
+   - 도메인: `HOME`, `BREAD`, `LOCATION`, `BLOG`, `GALLERY`, `SEARCH`, `CONTACT`, `API`, `NAV`, `SITE`(사이트 공통 동작 — 404·500 등, 2026-12-15 승인) — 추가는 사용자 승인 후 이 목록에 먼저 반영한다.
    - 검증 유형: `FUNC`(기능), `INT`(통합), `REG`(회귀), `PERF`(성능) — pytest 마커 `func`/`int`/`reg`/`perf`와 1:1.
 3. **고유성·불변성**: ID는 저장소 전체에서 고유하다. 리팩터링·파일 이동 시에도 그대로 유지한다. 삭제된 ID는 `features.yaml`에 `status: deleted`로 남기고 **재사용하지 않는다**.
 4. **명시와 N:M 매핑**: 모든 테스트는 `@pytest.mark.feature(...)`로 대상 기능 ID를 하나 이상 명시한다. 다대다 관계는 `docs/traceability/mapping.yaml`에서 관리한다.
@@ -180,7 +180,7 @@ def test_bread_detail_page_renders(client, slug):
   tests: [T-BREAD-001-REG-001, T-BREAD-001-REG-002]
 ```
 
-5. **동기화와 자동 검증**: 테스트·기능을 추가/변경/삭제하면 같은 작업 안에서 `features.yaml`·`mapping.yaml`·`features.md`를 함께 갱신하고, `.\.venv\Scripts\python.exe tools\check_traceability.py`를 통과시킨다. 검증 항목:
+5. **동기화와 자동 검증**: 테스트·기능을 추가/변경/삭제하면 같은 작업 안에서 `features.yaml`·`mapping.yaml`·`FEATURE_CHECKLIST.md`를 함께 갱신하고, `.\.venv\Scripts\python.exe tools\check_traceability.py`를 통과시킨다. 검증 항목:
    - ID 중복
    - 형식 위반(정규식 불일치), 미승인 도메인·유형
    - 누락: 테스트가 없는 active 기능, 기능 ID가 없는 테스트, 매핑에 없는 테스트

@@ -1,6 +1,6 @@
 # 테스트 구축 기준 (Fixture · Factory · Parameterized Testing 표준)
 - 작성일: 2026-12-15
-- 관련 ID: F-HOME-001 ~ F-NAV-008 (`docs/FEATURE_CHECKLIST.md`)
+- 관련 ID: F-HOME-001 ~ F-SITE-002 (`docs/FEATURE_CHECKLIST.md`, 59개)
 - 상태: 확정 (D-1~D-6 결정 반영)
 
 이 문서는 CLAUDE.md §4.2(테스트 표준)·§4.3(ID·매핑)을 **구체적인 설계 규칙**으로 바꾼 것입니다. 충돌하면 CLAUDE.md가 우선합니다.
