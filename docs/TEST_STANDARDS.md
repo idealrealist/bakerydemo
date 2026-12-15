@@ -37,7 +37,7 @@
 | 도구 | 용도 | 필수 여부 |
 |---|---|---|
 | pytest · pytest-django | 실행기, `db`·`client`·`settings` fixture, 마커 | 필수 (CLAUDE.md §4.2). pytest-django 4.14의 공식 지원 범위는 Django 5.2+이지만, Django 4.0.10에서 테스트 DB 생성·client 요청 스모크 테스트 1건 통과를 확인함 |
-| PyYAML | `docs/traceability/*.yaml` 파싱, 케이스 데이터 | 필수 (매핑 검증) |
+| PyYAML | 공유 케이스 목록 `tests/fixtures/cases/<domain>.yaml` 파싱 (매핑은 JSON으로 바뀌어 사용 안 함) | 선택 |
 | time-machine | `is_open`의 `datetime.now()` 고정(F-LOCATION-004) | 필수 (D-3) |
 | pytest-playwright | ☰ 메뉴·드롭다운 등 JS 동작(F-NAV-002/003) 자동 테스트. `live_server` fixture로 띄운 서버에 브라우저 접속 | 필수 (D-4) |
 | factory_boy · wagtail-factories | Factory | 사용 안 함 (D-2) |
@@ -195,7 +195,7 @@ def test_api_pages_limit_boundaries(client, case):
 4. 기존 Factory로 안 되면 Factory를 **확장**합니다(인자 추가, 기본값 유지). 그래도 안 될 때만 새 Factory를 추가합니다. 테스트 파일 안에 데이터 생성 코드를 직접 쓰지 않습니다.
 5. 검증은 `tests/helpers/`의 공통 함수를 씁니다. 없으면 helpers에 추가합니다.
 6. 같은 기능의 케이스는 기존 `CASES`에 행으로 추가합니다.
-7. `features.yaml`, `mapping.yaml`, 체크리스트를 같은 작업 안에서 갱신합니다(CLAUDE.md §4.3-5).
+7. `docs/feature-map.json`, `docs/FEATURE_MAP.md`(재생성), 체크리스트를 같은 작업 안에서 갱신하고 선별·전체 회귀를 돌립니다(CLAUDE.md §4.4).
 
 ### 5.2 하네스 자동 검증 항목
 
@@ -207,10 +207,10 @@ def test_api_pages_limit_boundaries(client, case):
 | V-2 | 모든 테스트(파라미터 행 포함)의 id가 테스트 ID 정규식에 맞는다 | 수집 훅, `^T-[A-Z]+-\d{3}-(FUNC\|INT\|REG\|PERF)-\d{3}$` |
 | V-3 | 도메인과 TYPE이 승인된 사전 안에 있다 | 수집 훅 |
 | V-4 | 테스트 ID가 저장소 전체에서 중복되지 않는다 | 수집 훅 |
-| V-5 | 마커의 기능 ID가 `features.yaml`에 있고 `status: active`다(끊어진 참조, 삭제 ID 재사용 금지) | 스크립트 |
+| V-5 | 마커의 기능 ID가 `feature-map.json`에 있고 `retired_ids`가 아니다(끊어진 참조, 삭제 ID 재사용 금지) | 스크립트 |
 | V-6 | active 기능마다 테스트가 1개 이상 있다(누락) | 스크립트 |
-| V-7 | `mapping.yaml`의 테스트 ID가 실제 수집된 테스트와 일치한다(양방향) | 스크립트 + `pytest --collect-only -q` 출력 |
-| V-8 | `mapping.yaml`의 code 경로가 실제 파일로 존재한다 | 스크립트 |
+| V-7 | `feature-map.json`의 테스트 ID가 테스트 코드와 일치한다(양방향: 코드에만 있는 ID, implemented인데 코드에 없는 ID) | 스크립트 |
+| V-8 | `feature-map.json`의 code 경로가 실제 파일로 존재한다 | 스크립트 |
 | V-9 | TYPE 마커(`func`/`int`/`reg`/`perf`)와 테스트 ID의 TYPE이 같다 | 수집 훅 |
 | V-10 | 테스트 파일이 `wagtail`을 직접 import하지 않는다(`tests/support/compat.py` 제외) | 스크립트(grep) |
 | V-11 | 기준값 검증(page 31, image 37 등)이 세션 시작 시 통과한다 | `django_db_setup` |
@@ -221,7 +221,7 @@ def test_api_pages_limit_boundaries(client, case):
 | 목적 | 명령 |
 |---|---|
 | 전체 회귀 | `.\.venv\Scripts\python.exe -m pytest` |
-| 기능 하나 | `.\.venv\Scripts\python.exe -m pytest -k "T-API-004"` (파라미터 id가 테스트 ID이므로 `-k`로 거름. 영향 범위 선별은 mapping.yaml에서 기능 ID → 테스트 ID 목록을 뽑아 같은 방식으로 실행) |
+| 기능 하나 | `.\.venv\Scripts\python.exe -m pytest -k "T-API-004"` (파라미터 id가 테스트 ID이므로 `-k`로 거름. 영향 범위 선별은 `tools\check_traceability.py --affected --git-diff <REF>`가 명령을 만들어 줌) |
 | 유형별 | `.\.venv\Scripts\python.exe -m pytest -m reg` |
 | 매핑 검증 | `.\.venv\Scripts\python.exe tools\check_traceability.py` |
 

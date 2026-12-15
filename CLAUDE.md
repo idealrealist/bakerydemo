@@ -73,9 +73,11 @@
 | 종류 | 경로 | 파일명 규칙 |
 |---|---|---|
 | 작업 보고 | `docs/reports/` | `YYYYMMDD-<주제>.md` |
-| 기능 명세 체크리스트 | `docs/FEATURE_CHECKLIST.md` | (단일 파일, `features.yaml`의 사람용 뷰) |
+| 기능 명세 체크리스트 | `docs/FEATURE_CHECKLIST.md` | (단일 파일 — 기능 ID·입력·기대 결과의 원본) |
 | 결정 기록(ADR) | `docs/adr/` | `NNNN-<제목>.md` |
-| 추적성 데이터 | `docs/traceability/` | `features.yaml`, `mapping.yaml` |
+| 매핑 데이터(기계용, 원본) | `docs/` | `feature-map.json` |
+| 매핑 구조도(사람용, 자동 생성) | `docs/` | `FEATURE_MAP.md` — 직접 고치지 않음 |
+| Frozen Checks 잠금 | `docs/` | `frozen-checks.lock.json` — 기준점에서 사람 승인 후 생성 |
 
 - 모든 `.md` 산출물은 공통 머리말로 시작한다.
 
@@ -116,9 +118,9 @@ docs/
 ├─ reports/                      # 작업 보고
 ├─ FEATURE_CHECKLIST.md          # 기능 명세 체크리스트
 ├─ adr/                          # 결정 기록
-└─ traceability/
-   ├─ features.yaml              # 기능 ID 원장 (삭제 ID 포함)
-   └─ mapping.yaml               # 기능 ↔ 코드 ↔ 테스트 N:M 매핑
+├─ feature-map.json             # 기능 ↔ 코드 ↔ 테스트 N:M 매핑 원본 (공통 의존성·무시 경로·삭제 ID 포함)
+├─ FEATURE_MAP.md                # 위 JSON에서 자동 생성한 구조도
+└─ frozen-checks.lock.json       # 기준점 이후 잠긴 테스트 파일 해시 (기준점에서 생성)
 tests/
 ├─ conftest.py                   # 공통 fixture (client, DB, 설정)
 ├─ factories/                    # 테스트 데이터 Factory
@@ -126,7 +128,7 @@ tests/
 ├─ helpers/                      # 공통 검증 함수 (HTML 선택자, JSON 구조 비교)
 ├─ support/                      # compat.py(버전별 Wagtail import를 모으는 유일한 곳) · cases.py(Case 데이터 구조)
 └─ {home,bread,location,blog,gallery,search,contact,api,nav,site}/test_*.py
-tools/check_traceability.py      # ID·매핑 자동 검증
+tools/check_traceability.py      # 매핑 검증 · 영향 범위 조회(--affected) · MD 생성(--write-md) · 잠금(--freeze)
 pytest.ini                       # DJANGO_SETTINGS_MODULE=bakerydemo.settings.dev, 마커 등록
 ```
 
@@ -143,7 +145,7 @@ pytest.ini                       # DJANGO_SETTINGS_MODULE=bakerydemo.settings.de
 2. **Given–When–Then**: 모든 테스트 본문은 `# Given` / `# When` / `# Then` 주석으로 구분한다. 내부 구현(모델 메서드, private 함수)이 아니라 **외부 관측 가능한 동작만** 검증한다: HTTP 상태·리다이렉트, 렌더링된 HTML(선택자·텍스트), API JSON, DB 상태(행 수).
 3. **공통화**: 데이터 생성은 `tests/factories/`·`tests/fixtures/`, 실행 환경은 `tests/conftest.py`, 검증 로직은 `tests/helpers/`에 모아 중복을 없앤다.
 4. **파라미터화**: 같은 기능의 케이스 확장은 `@pytest.mark.parametrize`를 쓰고, `ids=`에 테스트 ID를 넣는다.
-5. **선별 실행과 회귀**: 변경 파일 → `mapping.yaml`의 코드 경로 → 기능 ID → 테스트 순으로 영향 범위만 선별 실행한다(`-m "feature(...)"` 또는 테스트 ID 목록). 최종 통합 시에는 전체 회귀(`.\.venv\Scripts\python.exe -m pytest`)를 돌린다.
+5. **선별 실행과 회귀**: §4.4의 Git Diff 기반 선별 실행을 먼저 하고, 최종 통합 시에는 전체 회귀(`.\.venv\Scripts\python.exe -m pytest`)를 돌린다.
 
 예시(slug는 설명용 가상값이다. 실제 테스트는 DB의 실제 slug를 사용한다):
 
@@ -166,26 +168,46 @@ def test_bread_detail_page_renders(client, slug):
 2. **승인된 사전**
    - 도메인: `HOME`, `BREAD`, `LOCATION`, `BLOG`, `GALLERY`, `SEARCH`, `CONTACT`, `API`, `NAV`, `SITE`(사이트 공통 동작 — 404·500 등, 2026-12-15 승인) — 추가는 사용자 승인 후 이 목록에 먼저 반영한다.
    - 검증 유형: `FUNC`(기능), `INT`(통합), `REG`(회귀), `PERF`(성능) — pytest 마커 `func`/`int`/`reg`/`perf`와 1:1.
-3. **고유성·불변성**: ID는 저장소 전체에서 고유하다. 리팩터링·파일 이동 시에도 그대로 유지한다. 삭제된 ID는 `features.yaml`에 `status: deleted`로 남기고 **재사용하지 않는다**.
-4. **명시와 N:M 매핑**: 모든 테스트는 `@pytest.mark.feature(...)`로 대상 기능 ID를 하나 이상 명시한다. 다대다 관계는 `docs/traceability/mapping.yaml`에서 관리한다.
+3. **고유성·불변성**: ID는 저장소 전체에서 고유하다. 리팩터링·파일 이동 시에도 그대로 유지한다. 삭제된 ID는 `feature-map.json`의 `retired_ids`로 옮기고 **재사용하지 않는다**.
+4. **명시와 N:M 매핑**: 모든 테스트는 `@pytest.mark.feature(...)`로 대상 기능 ID를 하나 이상 명시한다. 다대다 관계는 `docs/feature-map.json`에서 관리한다(기능의 `tests`와 테스트의 `features`가 양방향으로 일치해야 한다).
 
-```yaml
-# features.yaml
-- id: F-BREAD-001
-  title: 빵 상세 페이지 표시
-  status: active        # active | deleted
-# mapping.yaml
-- feature: F-BREAD-001
-  code: [bakerydemo/breads/models.py, bakerydemo/templates/breads/bread_page.html]
-  tests: [T-BREAD-001-REG-001, T-BREAD-001-REG-002]
+```json
+"features": {
+  "F-BREAD-003": {"title": "빵 상세", "status": "active", "critical": true,
+                  "urls": ["/breads/<slug>/"],
+                  "code": ["bakerydemo/breads/models.py", "bakerydemo/templates/breads/bread_page.html"],
+                  "depends_on": [], "tests": ["T-BREAD-003-FUNC-001"]}
+},
+"tests": {
+  "T-BREAD-003-FUNC-001": {"features": ["F-BREAD-003"], "type": "FUNC",
+                           "file": "tests/bread/test_bread.py", "status": "planned"}
+}
 ```
 
-5. **동기화와 자동 검증**: 테스트·기능을 추가/변경/삭제하면 같은 작업 안에서 `features.yaml`·`mapping.yaml`·`FEATURE_CHECKLIST.md`를 함께 갱신하고, `.\.venv\Scripts\python.exe tools\check_traceability.py`를 통과시킨다. 검증 항목:
+5. **동기화와 자동 검증**: 테스트·기능을 추가/변경/삭제하면 같은 작업 안에서 `feature-map.json`·`FEATURE_MAP.md`(`--write-md`로 재생성)·`FEATURE_CHECKLIST.md`를 함께 갱신하고, `.\.venv\Scripts\python.exe tools\check_traceability.py`를 통과시킨다(오류 0). 검증 항목:
    - ID 중복
    - 형식 위반(정규식 불일치), 미승인 도메인·유형
    - 누락: 테스트가 없는 active 기능, 기능 ID가 없는 테스트, 매핑에 없는 테스트
    - 끊어진 참조: 존재하지 않는 기능·테스트 ID, 존재하지 않는 코드 경로
-   - 삭제된(`deleted`) ID의 재사용 또는 참조
+   - 삭제된(`retired_ids`) ID의 재사용 또는 참조
+   - N:M 양방향 불일치, 테스트 코드에만 있고 매핑에 없는 테스트 ID, 구현됨(`implemented`)인데 파일이나 ID가 없는 테스트
+   - 체크리스트·`FEATURE_MAP.md`와 JSON의 불일치, Frozen Checks 잠금 파일 변경
+
+### 4.4 매핑 동기화와 Git Diff 기반 선별 테스트 (필수 규칙)
+
+**기능·코드·테스트를 추가/변경/삭제할 때는 `docs/FEATURE_MAP.md`와 `docs/feature-map.json`을 반드시 함께 갱신하고, Git Diff 기반 선별 테스트와 최종 전체 회귀 테스트를 수행한다.** 순서:
+
+1. 코드·테스트를 바꾼다.
+2. `docs/feature-map.json`을 고친다(새 파일 경로, 새 테스트 ID, 구현 시 `status: implemented`). 기능을 추가·삭제하면 `FEATURE_CHECKLIST.md`도 고친다.
+3. `.\.venv\Scripts\python.exe tools\check_traceability.py --write-md` → `FEATURE_MAP.md` 재생성.
+4. `.\.venv\Scripts\python.exe tools\check_traceability.py` → 오류 0 확인.
+5. `.\.venv\Scripts\python.exe tools\check_traceability.py --affected --git-diff <기준 REF>` → 출력된 명령으로 영향 테스트만 먼저 실행. 출력이 "전체 회귀: 예"이면 공통 의존성 변경이므로 바로 6으로.
+6. 작업 단위를 끝낼 때 전체 회귀 `.\.venv\Scripts\python.exe -m pytest`를 실행하고, 보고에 두 실행의 요약 줄을 그대로 옮긴다.
+
+- 공통 의존성(`feature-map.json`의 `common.paths`: settings, urls.py, base.html, 공통 include, 공통 모델, static, 픽스처, 테스트 인프라 등)이 바뀌면 항상 전체 회귀다.
+- 매핑에 없는 `bakerydemo/`·`tests/` 파일이 바뀌면 안전하게 전체 회귀로 처리하고, 그 파일을 매핑에 추가한다.
+- **Frozen Checks**: 기준점 커밋 때(사람 승인 후) `--freeze`로 `docs/frozen-checks.lock.json`을 만든다. 그 뒤 잠긴 테스트 파일이 바뀌거나 테스트 ID가 사라지면 검증이 실패한다. 잠금 해제·재생성은 사람 승인 사항이다(§4.1 기대값 수정 금지의 기계적 방화벽).
+- 테스트 관련 스킬을 새로 만들면 이 규칙을 옮겨 적지 않고 "CLAUDE.md §4.4를 따른다"고 가리킨다(§5.3).
 
 ## 5. 스킬 및 에이전트 라우팅
 
@@ -214,7 +236,7 @@ def test_bread_detail_page_renders(client, slug):
 | 병렬 탐색 — 도메인별 독립 조사 | 도메인마다 서브에이전트 | 맥락 상속 안 함 | 결과 요약만 받음. 예: 앱별 deprecation 검색 |
 
 - 서브에이전트는 사람에게 묻지 못한다. 스스로 정할 수 없으면 멈추고 보고한다.
-- 서브에이전트는 자기 범위의 파일만 쓴다. 함께 쓰는 `docs/traceability/*.yaml`은 서브에이전트가 보고하고 메인 대화가 한 번에 적는다.
+- 서브에이전트는 자기 범위의 파일만 쓴다. 함께 쓰는 `docs/feature-map.json`·`docs/FEATURE_MAP.md`는 서브에이전트가 보고하고 메인 대화가 한 번에 적는다.
 - 앱 코드 수정은 한 번에 한 단계씩 순차로 한다. 조사·리뷰만 병렬로 한다.
 
 ### 5.3 스킬 프론트매터 표준 스키마(고정)
