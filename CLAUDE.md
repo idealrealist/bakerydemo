@@ -1,0 +1,186 @@
+# CLAUDE.md — bakerydemo 현대화 하네스
+
+이 파일은 이 저장소에서 일하는 에이전트가 반드시 따르는 기본 규칙이다. 본문은 한국어로, 명령·ID·경로는 영문으로 쓴다.
+
+---
+
+## 0. 자원 및 실행 환경
+
+환경 스캔 결과(2026-12-15 기준):
+
+| 항목 | 값 |
+|---|---|
+| OS | Windows 11 Pro 10.0.26300 |
+| CPU / RAM | Intel i9-10850K, 10코어/20스레드 · 31.9 GB (스캔 시 여유 7.7 GB) |
+| 작업 경로 | `C:\Users\ideal\20261215_AI_Agent\lab\modernize\bakerydemo` |
+| 셸 | PowerShell 7 (모든 명령은 PowerShell 문법 기준) |
+| uv | `..\.tools\bootstrap\Scripts\uv.exe` |
+| Python 3.10.22 | `..\.tools\python\cpython-3.10.22-windows-x86_64-none\python.exe` |
+| Python 3.12.16 | `..\.tools\python\cpython-3.12.16-windows-x86_64-none\python.exe` |
+| 셋업 상태 기록 | `..\.tools\state\*.json` (읽기 전용으로 참고) |
+| 현재 가상환경 | `.venv` (Python 3.10.22, uv로 생성되어 **pip가 없음**) |
+
+명령 규칙:
+- 가상환경을 activate 하지 않는다. 항상 인터프리터를 직접 호출한다.
+  - 실행: `.\.venv\Scripts\python.exe manage.py runserver`
+  - 점검: `.\.venv\Scripts\python.exe manage.py check`
+  - 테스트: `.\.venv\Scripts\python.exe -m pytest`
+- 패키지 조회·설치는 `pip`가 아닌 uv로 한다.
+  - `..\.tools\bootstrap\Scripts\uv.exe pip list --python .\.venv\Scripts\python.exe`
+  - `..\.tools\bootstrap\Scripts\uv.exe pip install --python .\.venv\Scripts\python.exe <pkg>`
+- Python 3.12 환경은 기존 `.venv`를 덮어쓰지 않고 별도 가상환경으로 만든다(`.venv*/`는 이미 gitignore 대상).
+  - `..\.tools\bootstrap\Scripts\uv.exe venv .venv312 --python ..\.tools\python\cpython-3.12.16-windows-x86_64-none\python.exe`
+- 여유 메모리가 크지 않으므로 무거운 작업(서버 여러 개, 대규모 병렬 테스트)은 동시에 띄우지 않는다. 직접 띄운 프로세스만 종료한다.
+- 루트의 `NVIDIA Corporation\` 폴더는 외부 프로그램이 남긴 잔여물이다(git 미추적). 건드리지 않는다.
+- `bakerydemodb`, `bakerydemo/media/`는 git이 무시하는 실데이터다. 삭제·재생성 전에는 반드시 백업하고 먼저 묻는다.
+
+## 1. 현황, 문제, 최종 목표 및 완료 조건
+
+**현황** — Wagtail 공식 예제 `bakerydemo` 2022-04-11 버전(upstream 64a1021, 로컬 태그 `legacy-start`).
+- Python 3.10.22 · Django 4.0.10 · Wagtail 2.16.3 · Pillow 9.5.0 · DRF 3.15.1 · django-debug-toolbar 3.8.1 · wagtailfontawesome 1.1.4
+- DB: SQLite `bakerydemodb` — 기준값 page 31, image 37, document 0, form field 5
+
+**문제**
+1. 알려진 보안 취약점 100건 이상(Pillow 9.5, Django 4.0 등 지원 종료 버전).
+2. 의존성 상호 잠금: `requirements/base.txt`가 `Django>=4.0,<4.1`, `wagtail>=2.16,<2.17`로 고정되어 단독 업그레이드 불가.
+3. 지원 종료된 프런트엔드 JS: `bakerydemo/static/js/jquery-1.12.4.min.js`, `bootstrap.min.js`(3.3.7), `html5shiv.min.js`, `respond.min.js`.
+4. 기존 테스트 0개 — 업그레이드 전후 동작 동일성을 증명할 수단이 없다.
+
+**최종 목표 및 완료 조건** (모두 충족해야 완료)
+- [ ] 1) Python 3.12 · Django 6 · Wagtail 8.1 환경에서 `manage.py check` 무오류, `runserver`로 정상 구동
+- [ ] 2) 유저 기능(홈, 빵, 매장, 블로그, 갤러리, 검색, 문의 폼, 내비게이션 등) 및 화면 동작 유지 — 등록된 모든 기능 ID의 REG 테스트 통과 (`/admin/`은 범위 제외)
+- [ ] 3) 외부 연동 API `/api/v2/pages/` 응답 구조(키·중첩 구조·`meta.total_count`)가 기준 스냅샷과 일치, DB 데이터 유지(page 31 / image 37)
+- [ ] 4) 기준점 커밋(업그레이드 전 테스트 하네스 완료 시점, 태그 `baseline-tests` 제안) 및 최종 결과 커밋 완료
+
+구분 원칙: 업그레이드로 인한 **구현 변경은 허용**(예: `bakerydemo/urls.py`의 `wagtail.core` → `wagtail` import 이동, 마이그레이션 추가)하되, **관측 가능한 동작과 테스트 기대값은 변경 금지**.
+
+## 2. 보고 체계 및 문서화 규칙
+
+모든 작업 보고(채팅 응답 및 `docs/reports/` 문서)는 아래 순서를 지킨다.
+
+```
+(1) 두괄식 3줄 요약 — 최상단, 정확히 3줄: 무엇을 했나 / 결과(성공·실패, 수치) / 다음 할 일 또는 막힌 점
+(2) [반드시 파악해야 할 핵심 사항]
+    - 사용자가 결정하거나 검증해야 할 포인트를 항목별로
+    - 각 항목에 근거 첨부: 파일:라인, 실행한 명령과 출력, 테스트 결과
+(3) 상세 내용 — 변경 파일, 실행 명령, 남은 위험
+```
+
+- 실패·생략한 단계는 숨기지 않고 그대로 보고한다.
+- 산출물 문서 경로와 파일명:
+
+| 종류 | 경로 | 파일명 규칙 |
+|---|---|---|
+| 작업 보고 | `docs/reports/` | `YYYYMMDD-<주제>.md` |
+| 기능 명세 체크리스트 | `docs/specs/features.md` | (단일 파일, `features.yaml`의 사람용 뷰) |
+| 결정 기록(ADR) | `docs/adr/` | `NNNN-<제목>.md` |
+| 추적성 데이터 | `docs/traceability/` | `features.yaml`, `mapping.yaml` |
+
+- 모든 `.md` 산출물은 공통 머리말로 시작한다.
+
+```
+# <제목>
+- 작성일: YYYY-MM-DD
+- 관련 ID: F-XXX-NNN, T-XXX-NNN-TYPE-NNN
+- 상태: 초안 | 검토중 | 확정
+```
+
+## 3. 프로젝트 경로 구조도
+
+현재 구조(실제):
+
+```
+bakerydemo/                      # 저장소 루트
+├─ manage.py
+├─ requirements.txt              # -r requirements/production.txt
+├─ requirements/{base,production}.txt
+├─ setup.cfg                     # flake8 설정
+├─ bakerydemodb                  # SQLite DB (git 무시)
+└─ bakerydemo/                   # Django 프로젝트 패키지
+   ├─ settings/{base,dev,production}.py
+   ├─ urls.py                    # /admin/, /search/, /api/v2/, /sitemap.xml, wagtail 페이지
+   ├─ api.py                     # pages / images / documents 엔드포인트
+   ├─ base/                      # HomePage, StandardPage, GalleryPage, FormPage, 스니펫, 블록, templatetags, fixtures
+   ├─ blog/  breads/  locations/ # 각 도메인 페이지 모델 + migrations
+   ├─ search/views.py            # 검색 뷰
+   ├─ templates/                 # base/ blocks/ blog/ breads/ includes/ locations/ search/ tags/ + 404/500/base.html
+   ├─ static/{css,fonts,img,js}/ # js: jquery-1.12.4, bootstrap 3.3.7, html5shiv, respond
+   └─ media/                     # 업로드 이미지 (git 무시)
+```
+
+향후 표준 경로(신규 생성 시 이 위치를 따른다):
+
+```
+docs/
+├─ reports/                      # 작업 보고
+├─ specs/features.md             # 기능 명세 체크리스트
+├─ adr/                          # 결정 기록
+└─ traceability/
+   ├─ features.yaml              # 기능 ID 원장 (삭제 ID 포함)
+   └─ mapping.yaml               # 기능 ↔ 코드 ↔ 테스트 N:M 매핑
+tests/
+├─ conftest.py                   # 공통 fixture (client, DB, 설정)
+├─ factories/                    # 테스트 데이터 Factory
+├─ fixtures/                     # 기준 스냅샷 (API JSON 구조 등)
+├─ helpers/                      # 공통 검증 함수 (HTML 선택자, JSON 구조 비교)
+└─ {home,bread,location,blog,gallery,search,contact,api,nav}/test_*.py
+tools/check_traceability.py      # ID·매핑 자동 검증
+pytest.ini                       # DJANGO_SETTINGS_MODULE=bakerydemo.settings.dev, 마커 등록
+```
+
+## 4. 공통 제약 및 컨벤션
+
+### 4.1 제약
+- 모호한 지점이나 지시사항 간 충돌이 있으면 **임의로 추측하지 말고 먼저 사용자에게 역질문**한다.
+- 업그레이드 단계에서 기존 기능 테스트의 **기대값(Assertion)은 절대 임의로 수정하지 않는다**. 수정이 필요해 보이면 근거와 함께 보고하고 승인을 받는다.
+- `/admin/`(Wagtail 관리자) 화면은 검증 범위에서 제외한다.
+- 커밋·태그·푸시는 사용자가 요청할 때만 한다.
+
+### 4.2 테스트 표준
+1. **ID 기반**: 기능 명세 체크리스트(`docs/specs/features.md`)의 기능 ID마다 테스트를 작성하고 공통 표준을 적용한다. 도구는 pytest + pytest-django.
+2. **Given–When–Then**: 모든 테스트 본문은 `# Given` / `# When` / `# Then` 주석으로 구분한다. 내부 구현(모델 메서드, private 함수)이 아니라 **외부 관측 가능한 동작만** 검증한다: HTTP 상태·리다이렉트, 렌더링된 HTML(선택자·텍스트), API JSON, DB 상태(행 수).
+3. **공통화**: 데이터 생성은 `tests/factories/`·`tests/fixtures/`, 실행 환경은 `tests/conftest.py`, 검증 로직은 `tests/helpers/`에 모아 중복을 없앤다.
+4. **파라미터화**: 같은 기능의 케이스 확장은 `@pytest.mark.parametrize`를 쓰고, `ids=`에 테스트 ID를 넣는다.
+5. **선별 실행과 회귀**: 변경 파일 → `mapping.yaml`의 코드 경로 → 기능 ID → 테스트 순으로 영향 범위만 선별 실행한다(`-m "feature(...)"` 또는 테스트 ID 목록). 최종 통합 시에는 전체 회귀(`.\.venv\Scripts\python.exe -m pytest`)를 돌린다.
+
+예시(slug는 설명용 가상값이다. 실제 테스트는 DB의 실제 slug를 사용한다):
+
+```python
+@pytest.mark.reg
+@pytest.mark.feature("F-BREAD-001")
+@pytest.mark.parametrize("slug", ["anpan", "bagel"], ids=["T-BREAD-001-REG-001", "T-BREAD-001-REG-002"])
+def test_bread_detail_page_renders(client, slug):
+    # Given: 기준 DB에 빵 페이지가 존재한다
+    # When: 상세 페이지를 요청한다
+    resp = client.get(f"/breads/{slug}/")
+    # Then: 200 응답과 제목이 렌더링된다
+    assert resp.status_code == 200
+```
+
+### 4.3 ID 및 매핑 컨벤션
+1. **형식** (대문자 영문 + 3자리 고정 숫자)
+   - 기능 ID: `F-{DOMAIN}-{NNN}` — 정규식 `^F-[A-Z]+-\d{3}$`
+   - 테스트 ID: `T-{DOMAIN}-{NNN}-{TYPE}-{NNN}` — 정규식 `^T-[A-Z]+-\d{3}-(FUNC|INT|REG|PERF)-\d{3}$` (앞의 `{DOMAIN}-{NNN}`은 대표 대상 기능 ID와 같다)
+2. **승인된 사전**
+   - 도메인: `HOME`, `BREAD`, `LOCATION`, `BLOG`, `GALLERY`, `SEARCH`, `CONTACT`, `API`, `NAV` — 추가는 사용자 승인 후 이 목록에 먼저 반영한다.
+   - 검증 유형: `FUNC`(기능), `INT`(통합), `REG`(회귀), `PERF`(성능) — pytest 마커 `func`/`int`/`reg`/`perf`와 1:1.
+3. **고유성·불변성**: ID는 저장소 전체에서 고유하다. 리팩터링·파일 이동 시에도 그대로 유지한다. 삭제된 ID는 `features.yaml`에 `status: deleted`로 남기고 **재사용하지 않는다**.
+4. **명시와 N:M 매핑**: 모든 테스트는 `@pytest.mark.feature(...)`로 대상 기능 ID를 하나 이상 명시한다. 다대다 관계는 `docs/traceability/mapping.yaml`에서 관리한다.
+
+```yaml
+# features.yaml
+- id: F-BREAD-001
+  title: 빵 상세 페이지 표시
+  status: active        # active | deleted
+# mapping.yaml
+- feature: F-BREAD-001
+  code: [bakerydemo/breads/models.py, bakerydemo/templates/breads/bread_page.html]
+  tests: [T-BREAD-001-REG-001, T-BREAD-001-REG-002]
+```
+
+5. **동기화와 자동 검증**: 테스트·기능을 추가/변경/삭제하면 같은 작업 안에서 `features.yaml`·`mapping.yaml`·`features.md`를 함께 갱신하고, `.\.venv\Scripts\python.exe tools\check_traceability.py`를 통과시킨다. 검증 항목:
+   - ID 중복
+   - 형식 위반(정규식 불일치), 미승인 도메인·유형
+   - 누락: 테스트가 없는 active 기능, 기능 ID가 없는 테스트, 매핑에 없는 테스트
+   - 끊어진 참조: 존재하지 않는 기능·테스트 ID, 존재하지 않는 코드 경로
+   - 삭제된(`deleted`) ID의 재사용 또는 참조
